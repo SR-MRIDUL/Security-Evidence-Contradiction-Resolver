@@ -1,3 +1,4 @@
+import logging
 import json
 import hashlib
 from pathlib import Path
@@ -13,8 +14,11 @@ from app.models.investigation_result import InvestigationResult
 from app.schemas.investigation import InvestigationCreate, InvestigationUpdate, InvestigationOut
 from app.dependencies.auth import get_current_user
 from app.agents.nodes import parse_evidence_text
-from app.agents.workflow import investigation_workflow
+from app.agents.workflow import build_investigation_workflow, AGENT_NODES
+from app.models.agent_setting import AgentSetting
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/investigations", tags=["Investigations"])
 
@@ -145,7 +149,9 @@ def analyze_investigation(
     db.commit()
 
     try:
-        result = investigation_workflow.invoke({
+        configured = {row.agent_key: row.enabled for row in db.query(AgentSetting).all()}
+        enabled_agents = {key for key, _, _, _, _ in AGENT_NODES if configured.get(key, True)}
+        result = build_investigation_workflow(enabled_agents).invoke({
             "events": events,
             "agent_outputs": [],
             "agent_status": [],
@@ -184,13 +190,14 @@ def analyze_investigation(
         }
     except HTTPException:
         raise
-    except Exception as exc:
+    except Exception:
+        logger.exception("Investigation analysis failed for investigation_id=%s", investigation_id)
         db.rollback()
         investigation.status = "failed"
         db.commit()
         raise HTTPException(
             status_code=500,
-            detail=f"Investigation analysis failed: {str(exc)}",
+            detail="Investigation analysis failed. Please check the server logs or contact the administrator.",
         )
 
 

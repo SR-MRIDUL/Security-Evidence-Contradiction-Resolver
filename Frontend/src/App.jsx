@@ -18,6 +18,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [uploadHistory, setUploadHistory] = useState([]);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [selectedUpload, setSelectedUpload] = useState(null);
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [theme, setTheme] = useState(() => {
@@ -37,8 +38,9 @@ export default function App() {
       setApiError("");
       const records = await getUploadHistory();
       setUploadHistory(records);
-      const latest = records.find((item) => item.analysis)?.analysis || null;
-      setAnalysisResult(latest);
+      const latestItem = records.find((item) => item.analysis) || null;
+      setAnalysisResult(latestItem?.analysis || null);
+      setSelectedUpload(latestItem);
     } catch (error) {
       setApiError(error.message || "Unable to load upload history.");
     }
@@ -75,6 +77,7 @@ export default function App() {
     setCurrentUser({ full_name: "Guest", role: "guest" });
     setUploadHistory([]);
     setAnalysisResult(null);
+    setSelectedUpload(null);
     setActiveTab("dashboard");
   };
 
@@ -83,6 +86,7 @@ export default function App() {
     setCurrentUser(null);
     setUploadHistory([]);
     setAnalysisResult(null);
+    setSelectedUpload(null);
     setActiveTab("dashboard");
     setIsAuthModalOpen(false);
     setApiError("");
@@ -99,10 +103,11 @@ export default function App() {
     try {
       const response = await uploadEvidenceFile(file);
       setAnalysisResult(response.analysis || null);
+      setSelectedUpload({ file: response.file, investigation: response.investigation });
       await loadHistory();
       // Keep the just-completed result selected, even if history refresh returns older records first.
       setAnalysisResult(response.analysis || null);
-      
+      return response;
     } catch (error) {
       setApiError(error.message || "Failed to upload or analyze evidence.");
       throw error;
@@ -113,7 +118,8 @@ export default function App() {
 
   const handleViewHistory = (item) => {
     setAnalysisResult(item.analysis);
-    
+    setSelectedUpload(item);
+    setActiveTab("dashboard");
   };
 
   const evidenceList = uploadHistory.map((item) => ({
@@ -124,7 +130,7 @@ export default function App() {
   }));
 
   const renderActiveTab = () => {
-    if (activeTab === "dashboard") return <DashboardTab evidenceList={evidenceList} analysisResult={analysisResult} />;
+    if (activeTab === "dashboard") return <DashboardTab evidenceList={evidenceList} analysisResult={analysisResult} selectedUpload={selectedUpload} />;
     if (activeTab === "upload") return <UploadTab onAddEvidence={handleAddEvidence} loading={loading} />;
     if (activeTab === "history") return <UploadHistory history={uploadHistory} onView={handleViewHistory} />;
     if (activeTab === "timeline") return <TimelineTab evidenceList={evidenceList} analysisResult={analysisResult} />;
@@ -148,7 +154,7 @@ export default function App() {
           <Navbar activeTab={activeTab} setActiveTab={setActiveTab} currentUser={currentUser} onLogout={handleLogout} />
           <main className="main-container">
             {apiError && <div className="error-msg">{apiError}</div>}
-            {loading && <p className="loading-banner">Uploading evidence and running the six analysis agents...</p>}
+            {loading && <p className="loading-banner">Uploading evidence and running the configured analysis agents...</p>}
             {renderActiveTab()}
           </main>
         </div>

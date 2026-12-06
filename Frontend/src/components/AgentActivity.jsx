@@ -81,7 +81,6 @@ const LABELS = {
   location: "Location",
   event_type: "Event type",
   raw_evidence: "Original evidence",
-  sha256: "SHA-256",
 };
 
 function labelFor(key) {

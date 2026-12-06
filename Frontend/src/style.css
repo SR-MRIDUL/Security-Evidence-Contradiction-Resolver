@@ -2252,3 +2252,24 @@ button {
 
 
 
+
+/* Agent administration and printable evidence reports */
+.agent-admin-list { display: grid; gap: 10px; }
+.agent-admin-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.agent-admin-row > div { min-width: 0; }
+.agent-admin-row p { margin: 6px 0; }
+.agent-admin-row small { color: var(--text-muted, #94a3b8); }
+.print-report { background: #fff; color: #172033; }
+.print-report h2, .print-report h3, .print-report p, .print-report small { color: #172033; }
+.print-finding { border-bottom: 1px solid #d1d5db; padding: 10px 0; break-inside: avoid; }
+@media print {
+  body, .app-container, .main-container { background: #fff !important; color: #111 !important; }
+  .no-print, .navbar, .theme-toggle, button { display: none !important; }
+  .app-layout, .main-container, .tab-content, .print-report { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; border: 0 !important; }
+  .print-report { color: #111 !important; }
+  .print-report * { color: #111 !important; }
+  .print-report table { width: 100%; border-collapse: collapse; }
+  .print-report th, .print-report td { border: 1px solid #999; padding: 6px; }
+  .print-finding { break-inside: avoid; }
+}
+.upload-completion-details code { overflow-wrap: anywhere; }

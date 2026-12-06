@@ -41,3 +41,10 @@ export function updateUserRole(userId, role) {
 export function updateUserStatus(userId, isActive) {
   return apiRequest(`/api/admin/users/${userId}/status`, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) });
 }
+export function getAdminAgents() { return apiRequest("/api/admin/agents"); }
+export function updateAdminAgent(agentKey, enabled) {
+  return apiRequest(`/api/admin/agents/${encodeURIComponent(agentKey)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}

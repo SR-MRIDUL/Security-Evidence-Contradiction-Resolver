@@ -1,5 +1,6 @@
 
 import React, { useRef, useState } from "react";
+import DashboardTab from "./DashboardTab";
 
 const ALLOWED_EXTENSIONS = [".csv", ".json", ".txt", ".log"];
 
@@ -11,6 +12,7 @@ export default function UploadTab({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [completedUpload, setCompletedUpload] = useState(null);
 
   const inputRef = useRef(null);
 
@@ -46,7 +48,8 @@ export default function UploadTab({
       setIsSubmitting(true);
 
       // Upload and analysis
-      await onAddEvidence(file);
+      const response = await onAddEvidence(file);
+      setCompletedUpload(response || null);
 
       // Start rocket only after successful operation
       setIsSubmitting(false);
@@ -77,36 +80,31 @@ export default function UploadTab({
     }
   };
 
-  // SUCCESS SCREEN
+  // Keep the completed analysis visible immediately after upload.
   if (success) {
     return (
       <section className="tab-content active">
         <div className="section-card upload-success-card">
-
-          <div className="success-check">
-            <i className="fa-solid fa-check"></i>
-          </div>
-
-          <h2>
-            Analysis Completed Successfully!
-          </h2>
-
-          <p>
-            Your security evidence has been successfully
-            uploaded and analyzed. Your investigation
-            report is ready.
-          </p>
-
-          <button
-            className="submit-btn"
-            type="button"
-            onClick={() => setSuccess(false)}
-          >
-            <i className="fa-solid fa-file-shield"></i>
-            {" "}Done
+          <div className="success-check"><i className="fa-solid fa-check" /></div>
+          <h2>Upload & Analysis Completed</h2>
+          <p>Your evidence is saved. Review the report and all agent outputs below without leaving this page.</p>
+          <button className="secondary-btn" type="button" onClick={() => setSuccess(false)}>
+            <i className="fa-solid fa-cloud-arrow-up" /> Upload another file
           </button>
-
         </div>
+        {completedUpload?.file && (
+          <div className="section-card upload-completion-details">
+            <h3><i className="fa-solid fa-file-circle-check" /> Saved evidence details</h3>
+            <p><strong>File:</strong> {completedUpload.file.original_filename}</p>
+            <p><strong>File ID:</strong> {completedUpload.file.id} · <strong>Type:</strong> {(completedUpload.file.file_type || "").toUpperCase()} · <strong>Size:</strong> {(completedUpload.file.file_size / 1024).toFixed(1)} KB</p>
+            <p><strong>Investigation:</strong> {completedUpload.investigation?.title || "Created"} · <strong>Status:</strong> {completedUpload.investigation?.status || "unknown"}</p>
+          </div>
+        )}
+        {completedUpload?.analysis ? (
+          <DashboardTab evidenceList={[{ id: completedUpload.file?.id, title: completedUpload.file?.original_filename || "Uploaded evidence", status: completedUpload.investigation?.status || "completed", time: completedUpload.file?.uploaded_at ? new Date(completedUpload.file.uploaded_at).toLocaleString() : "Just now" }]} analysisResult={completedUpload.analysis} />
+        ) : (
+          <div className="section-card"><p>Upload succeeded, but the server did not return an analysis result. Open Upload History and retry viewing the saved report.</p></div>
+        )}
       </section>
     );
   }

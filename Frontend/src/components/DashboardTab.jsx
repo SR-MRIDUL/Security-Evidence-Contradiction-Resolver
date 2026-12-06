@@ -30,7 +30,7 @@ function statusClass(status) {
   return "warning";
 }
 
-export default function DashboardTab({ evidenceList = [], analysisResult = null }) {
+export default function DashboardTab({ evidenceList = [], analysisResult = null, selectedUpload = null }) {
   const report = analysisResult?.final_report;
   const contradictions = analysisResult?.contradictions || [];
   const securityFindings = analysisResult?.security_findings || analysisResult?.threat_findings || [];
@@ -45,6 +45,14 @@ export default function DashboardTab({ evidenceList = [], analysisResult = null 
         <h1>Security Evidence Contradiction Resolver</h1>
         <p>Upload security evidence, review automated findings and understand every agent's contribution.</p>
       </div>
+
+      {selectedUpload?.file && (
+        <div className="section-card selected-evidence-card">
+          <h2><i className="fa-solid fa-file-shield" /> Selected Evidence</h2>
+          <p><strong>File:</strong> {selectedUpload.file.original_filename || selectedUpload.investigation?.title || "Uploaded evidence"}</p>
+          <p><strong>Uploaded:</strong> {selectedUpload.file.uploaded_at ? new Date(selectedUpload.file.uploaded_at).toLocaleString() : "Not available"} · <strong>Status:</strong> {selectedUpload.investigation?.status || "unknown"}</p>
+        </div>
+      )}
 
       <div className="metrics-grid">
         <div className="metric-card"><i className="fa-solid fa-file-arrow-up metric-icon" /><div><h3>{evidenceList.length}</h3><p>Uploaded files</p></div></div>

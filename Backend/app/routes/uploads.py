@@ -1,3 +1,4 @@
+import logging
 import hashlib
 import json
 from pathlib import Path
@@ -14,7 +15,10 @@ from app.models.investigation import Investigation
 from app.models.uploaded_file import UploadedFile
 from app.models.investigation_result import InvestigationResult
 from app.agents.nodes import parse_evidence_text
-from app.agents.workflow import investigation_workflow
+from app.agents.workflow import build_investigation_workflow, AGENT_NODES
+from app.models.agent_setting import AgentSetting
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/uploads", tags=["File Upload & History"])
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -23,11 +27,13 @@ ALLOWED_EXTENSIONS = {".csv", ".json", ".txt", ".log"}
 
 
 def _can_review_all(user: User) -> bool:
-    return user.role == "analyst"
+    return user.role in {"analyst", "admin"}
 
 
-def _run_analysis(events: list[dict]) -> dict:
-    result = investigation_workflow.invoke({
+def _run_analysis(events: list[dict], db: Session) -> dict:
+    configured = {row.agent_key: row.enabled for row in db.query(AgentSetting).all()}
+    enabled_agents = {key for key, _, _, _, _ in AGENT_NODES if configured.get(key, True)}
+    result = build_investigation_workflow(enabled_agents).invoke({
         "events": events,
         "agent_outputs": [],
         "agent_status": [],
@@ -118,7 +124,7 @@ async def upload_file(
         db.add(uploaded)
         db.flush()
 
-        analysis = _run_analysis(events)
+        analysis = _run_analysis(events, db)
         saved = db.query(InvestigationResult).filter(
             InvestigationResult.investigation_id == investigation.id
         ).first()
@@ -153,10 +159,11 @@ async def upload_file(
         db.rollback()
         file_path.unlink(missing_ok=True)
         raise
-    except Exception as exc:
+    except Exception:
+        logger.exception("Upload analysis failed for user_id=%s", current_user.id)
         db.rollback()
         file_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"Upload analysis failed: {str(exc)}")
+        raise HTTPException(status_code=500, detail="Upload analysis failed. Please retry or contact the administrator.")
 
 
 @router.get("/history")

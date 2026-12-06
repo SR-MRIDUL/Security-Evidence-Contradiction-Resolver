@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { getAdminUsers, updateUserRole, updateUserStatus } from "../api";
+import { getAdminUsers, updateUserRole, updateUserStatus, getAdminAgents, updateAdminAgent } from "../api";
 
 const ROLE_LABELS = {
   user: "Normal User",
@@ -12,6 +12,9 @@ export default function AdminPanel({ currentUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingUserId, setSavingUserId] = useState(null);
+  const [agents, setAgents] = useState([]);
+  const [agentsLoading, setAgentsLoading] = useState(true);
+  const [savingAgentKey, setSavingAgentKey] = useState(null);
 
   const refresh = async () => {
     try {
@@ -25,7 +28,34 @@ export default function AdminPanel({ currentUser }) {
     }
   };
 
-  useEffect(() => { refresh(); }, []);
+  const refreshAgents = async () => {
+    try {
+      setAgentsLoading(true);
+      const records = await getAdminAgents();
+      setAgents(records);
+    } catch (err) {
+      setError(err.message || "Could not load agent settings.");
+    } finally {
+      setAgentsLoading(false);
+    }
+  };
+
+  useEffect(() => { refresh(); refreshAgents(); }, []);
+
+  const toggleAgent = async (agent) => {
+    if (agent.required) return;
+    const next = !agent.enabled;
+    try {
+      setSavingAgentKey(agent.key);
+      setError("");
+      await updateAdminAgent(agent.key, next);
+      setAgents((current) => current.map((item) => item.key === agent.key ? { ...item, enabled: next } : item));
+    } catch (err) {
+      setError(err.message || "Agent setting update failed.");
+    } finally {
+      setSavingAgentKey(null);
+    }
+  };
 
   const changeRole = async (user, role) => {
     if (role === user.role) return;
@@ -73,7 +103,32 @@ export default function AdminPanel({ currentUser }) {
           <button className="secondary-btn" onClick={refresh} disabled={loading}>Refresh users</button>
         </div>
 
-        <div className="role-explainer-grid">
+        <div className="section-card">
+        <div className="admin-heading">
+          <div>
+            <h2><i className="fa-solid fa-robot" /> Agent Execution Control</h2>
+            <p>Enable or disable agents for future investigations. Changes are saved on the server and apply to new analyses.</p>
+          </div>
+          <button className="secondary-btn" type="button" onClick={refreshAgents} disabled={agentsLoading}>Refresh agents</button>
+        </div>
+        {agentsLoading ? <p>Loading agent settings...</p> : (
+          <div className="agent-admin-list">
+            {agents.map((agent) => (
+              <div className="role-explainer agent-admin-row" key={agent.key}>
+                <div><strong>{agent.name}</strong><p>{agent.description}</p>{agent.required && <small>Required to create the final report</small>}</div>
+                <button type="button" className={agent.enabled ? "small-action" : "small-action danger-action"}
+                  disabled={agent.required || savingAgentKey === agent.key}
+                  onClick={() => toggleAgent(agent)}
+                  aria-pressed={agent.enabled}>
+                  {savingAgentKey === agent.key ? "Saving..." : agent.required ? "Required · Enabled" : agent.enabled ? "Enabled — Disable" : "Disabled — Enable"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="role-explainer-grid">
           <div className="role-explainer">
             <strong>Normal User</strong>
             <p>Uploads their own evidence and views only their own files, investigations and reports.</p>

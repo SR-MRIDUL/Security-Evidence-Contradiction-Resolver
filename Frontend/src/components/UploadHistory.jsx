@@ -68,7 +68,6 @@ export default function UploadHistory({ history = [], onView }) {
                   </div>
                   {report.summary && <p className="history-summary">{report.summary}</p>}
                   {item.uploaded_by?.full_name && <p className="history-hash"><strong>Uploaded by:</strong> {item.uploaded_by.full_name} ({item.uploaded_by.email})</p>}
-                  {file.sha256 && <p className="history-hash"><strong>SHA-256:</strong> {file.sha256}</p>}
                   <div className="history-card-actions">
                     <button type="button" className="secondary-btn" onClick={() => onView(item)} disabled={!item.analysis}>View full analysis & agent outputs</button>
                     <button type="button" className="secondary-btn" onClick={() => toggleOriginalContent(file.id)} disabled={contentLoadingId === file.id}>
