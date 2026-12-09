@@ -3,11 +3,11 @@ import { getAdminUsers, updateUserRole, updateUserStatus, getAdminAgents, update
 
 const ROLE_LABELS = {
   user: "Normal User",
-  analyst: "Security Analyst",
+  analyst: "Test Analyst",
   admin: "Administrator",
 };
 
-export default function AdminPanel({ currentUser }) {
+export default function AdminPanel({ currentUser, history = [], onViewEvidence }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -15,6 +15,22 @@ export default function AdminPanel({ currentUser }) {
   const [agents, setAgents] = useState([]);
   const [agentsLoading, setAgentsLoading] = useState(true);
   const [savingAgentKey, setSavingAgentKey] = useState(null);
+  const [evidenceSearch, setEvidenceSearch] = useState("");
+  const [evidencePage, setEvidencePage] = useState(1);
+  const [evidenceSort, setEvidenceSort] = useState("newest");
+
+  const accessibleEvidence = history.filter((item) => {
+    const name = item.file?.original_filename || "";
+    const owner = item.uploaded_by?.full_name || "";
+    return `${name} ${owner}`.toLowerCase().includes(evidenceSearch.toLowerCase());
+  }).sort((a, b) => {
+    const left = new Date(a.file?.uploaded_at || 0).getTime();
+    const right = new Date(b.file?.uploaded_at || 0).getTime();
+    return evidenceSort === "oldest" ? left - right : right - left;
+  });
+  const evidencePageSize = 8;
+  const evidencePageCount = Math.max(1, Math.ceil(accessibleEvidence.length / evidencePageSize));
+  const visibleEvidence = accessibleEvidence.slice((Math.min(evidencePage, evidencePageCount) - 1) * evidencePageSize, Math.min(evidencePage, evidencePageCount) * evidencePageSize);
 
   const refresh = async () => {
     try {
@@ -98,12 +114,46 @@ export default function AdminPanel({ currentUser }) {
         <div className="admin-heading">
           <div>
             <h2><i className="fa-solid fa-user-shield" /> Administration & Access Control</h2>
-            <p>Manage registered customers, assign security analysts and control administrator access.</p>
+            <p>Manage registered users, assign Test Analyst roles and control administrator access.</p>
           </div>
           <button className="secondary-btn" onClick={refresh} disabled={loading}>Refresh users</button>
         </div>
 
         <div className="section-card">
+        <div className="admin-heading">
+          <div>
+            <h2><i className="fa-solid fa-folder-open" /> Admin Evidence Management</h2>
+            <p>Only your own evidence and evidence explicitly shared with the Administrator role appears here.</p>
+          </div>
+          <span className="history-count">{history.length} accessible records</span>
+        </div>
+        <div className="table-toolbar">
+          <input type="search" placeholder="Search filename or owner..." value={evidenceSearch} onChange={(event) => { setEvidenceSearch(event.target.value); setEvidencePage(1); }} />
+          <select value={evidenceSort} onChange={(event) => setEvidenceSort(event.target.value)} aria-label="Sort evidence by upload date"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
+        </div>
+        {history.length === 0 ? <div className="empty-state"><p>No evidence has been shared with the Administrator role.</p></div> : (
+          <div className="table-scroll">
+            <table className="admin-users-table evidence-records-table">
+              <thead><tr><th>File Name</th><th>Owner</th><th>Upload Date</th><th>Status</th><th>Access</th><th>Action</th></tr></thead>
+              <tbody>{visibleEvidence.map((item) => {
+                const file = item.file || {};
+                const investigation = item.investigation || {};
+                return <tr key={file.id}>
+                  <td><strong>{file.original_filename || "Uploaded evidence"}</strong></td>
+                  <td>{item.uploaded_by?.full_name || "You"}</td>
+                  <td>{file.uploaded_at ? new Date(file.uploaded_at).toLocaleString() : "N/A"}</td>
+                  <td>{investigation.status || "unknown"}</td>
+                  <td>{item.is_owner === false ? "Shared by owner" : "Owner"}</td>
+                  <td><button type="button" className="small-action" disabled={!item.analysis} onClick={() => onViewEvidence?.(item)}>View Analysis</button></td>
+                </tr>;
+              })}</tbody>
+            </table>
+          </div>
+        )}
+        {history.length > 0 && <div className="table-pagination"><span>{accessibleEvidence.length} records · Page {Math.min(evidencePage, evidencePageCount)} of {evidencePageCount}</span><div><button type="button" className="small-action" disabled={evidencePage <= 1} onClick={() => setEvidencePage((page) => Math.max(1, page - 1))}>Previous</button><button type="button" className="small-action" disabled={evidencePage >= evidencePageCount} onClick={() => setEvidencePage((page) => Math.min(evidencePageCount, page + 1))}>Next</button></div></div>}
+      </div>
+
+      <div className="section-card">
         <div className="admin-heading">
           <div>
             <h2><i className="fa-solid fa-robot" /> Agent Execution Control</h2>
@@ -134,12 +184,12 @@ export default function AdminPanel({ currentUser }) {
             <p>Uploads their own evidence and views only their own files, investigations and reports.</p>
           </div>
           <div className="role-explainer">
-            <strong>Security Analyst</strong>
-            <p>Reviews uploaded evidence and investigations across customer accounts, and performs security review.</p>
+            <strong>Test Analyst</strong>
+            <p>Can review only evidence that its owner has explicitly shared with the Test Analyst role.</p>
           </div>
           <div className="role-explainer">
             <strong>Administrator</strong>
-            <p>Manages accounts, assigns roles, controls access and reviews all investigations.</p>
+            <p>Manages accounts and agents. Evidence is visible only when its owner grants Administrator viewing access.</p>
           </div>
         </div>
 
@@ -171,7 +221,7 @@ export default function AdminPanel({ currentUser }) {
                         onChange={(event) => changeRole(user, event.target.value)}
                       >
                         <option value="user">Normal User</option>
-                        <option value="analyst">Security Analyst</option>
+                        <option value="analyst">Test Analyst</option>
                         <option value="admin">Administrator</option>
                       </select>
                       <button
@@ -189,7 +239,7 @@ export default function AdminPanel({ currentUser }) {
           </div>
         )}
         <p className="admin-footnote">
-          New registrations are always created as Normal Users. Users cannot select or request a privileged role during registration. Only an administrator can assign Analyst or Administrator access.
+          New registrations are always created as Normal Users. Users cannot select or request a privileged role during registration. Only an administrator can assign Test Analyst or Administrator access.
         </p>
       </div>
     </section>

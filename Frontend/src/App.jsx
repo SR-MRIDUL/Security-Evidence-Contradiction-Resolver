@@ -132,11 +132,11 @@ export default function App() {
   const renderActiveTab = () => {
     if (activeTab === "dashboard") return <DashboardTab evidenceList={evidenceList} analysisResult={analysisResult} selectedUpload={selectedUpload} />;
     if (activeTab === "upload") return <UploadTab onAddEvidence={handleAddEvidence} loading={loading} />;
-    if (activeTab === "history") return <UploadHistory history={uploadHistory} onView={handleViewHistory} />;
+    if (activeTab === "history") return <UploadHistory history={uploadHistory} onView={handleViewHistory} currentUser={currentUser} />;
     if (activeTab === "timeline") return <TimelineTab evidenceList={evidenceList} analysisResult={analysisResult} />;
     if (activeTab === "analytics" && (currentUser?.role === "analyst" || currentUser?.role === "admin")) return <Analytics evidenceList={evidenceList} analysisResult={analysisResult} />;
     if (activeTab === "export") return <EvidenceExport history={uploadHistory} analysisResult={analysisResult} />;
-    if (activeTab === "admin" && currentUser?.role === "admin") return <AdminPanel currentUser={currentUser} />;
+    if (activeTab === "admin" && currentUser?.role === "admin") return <AdminPanel currentUser={currentUser} history={uploadHistory} onViewEvidence={handleViewHistory} />;
     return <DashboardTab evidenceList={evidenceList} analysisResult={analysisResult} />;
   };
 

@@ -2,7 +2,7 @@ import React from "react";
 
 export default function Navbar({ activeTab, setActiveTab, currentUser, onLogout }) {
   const role = currentUser?.role || "user";
-  const historyLabel = role === "admin" ? "All Uploads" : role === "analyst" ? "Review Queue" : "My Upload History";
+  const historyLabel = role === "admin" ? "Shared Evidence" : role === "analyst" ? "Shared Evidence" : "My Upload History";
   const items = [
     ["dashboard", "fa-chart-pie", "Dashboard"],
     ["upload", "fa-upload", "Upload Evidence"],
@@ -13,7 +13,7 @@ export default function Navbar({ activeTab, setActiveTab, currentUser, onLogout 
   if (role === "analyst" || role === "admin") items.push(["analytics", "fa-chart-line", "Analytics"]);
   if (role === "admin") items.push(["admin", "fa-user-shield", "Admin Console"]);
 
-  const roleLabel = role === "admin" ? "Administrator" : role === "analyst" ? "Security Analyst" : role === "guest" ? "Guest" : "Normal User";
+  const roleLabel = role === "admin" ? "Administrator" : role === "analyst" ? "Test Analyst" : role === "guest" ? "Guest" : "Normal User";
   return (
     <aside className="navbar sidebar-navbar" style={{ width: "260px", minWidth: "260px", minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "stretch", float: "left", boxSizing: "border-box", padding: "20px 15px" }}>
       <div className="logo" style={{ marginBottom: "35px" }}><i className="fa-solid fa-shield-halved" /><span>EvidenceResolver AI</span></div>

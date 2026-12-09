@@ -113,87 +113,52 @@ export default function AgentActivity({ outputs = [] }) {
   const outputByName = new Map(outputs.map((item) => [item.agent, item]));
 
   return (
-    <div className="agent-timeline">
+    <div className="agent-activity-table-wrap">
       <div className="agent-timeline-intro">
         <span className="agent-timeline-intro-icon"><i className="fa-solid fa-diagram-project" /></span>
         <div>
           <h3>Investigation workflow</h3>
-          <p>Follow each agent in execution order. Open an agent to inspect its actual result.</p>
+          <p>Review each agent in execution order and inspect its actual result.</p>
         </div>
       </div>
-
-      <div className="timeline-wrapper agent-timeline-wrapper">
-        {AGENTS.map((agent, index) => {
-          const output = outputByName.get(agent.name);
-          const format = formats[agent.name] || "readable";
-          const completed = ["completed", "completed_with_warnings"].includes(output?.status);
-          const statusClass = output?.status === "completed_with_warnings" ? "agent-warning" : (completed ? "agent-complete" : "agent-pending");
-          const result = output?.result;
-
-          return (
-            <article className={`timeline-event agent-timeline-event ${statusClass}`} key={agent.name}>
-              <div className="timeline-dot agent-timeline-dot"><span>{index + 1}</span></div>
-              <div className="timeline-card agent-timeline-card">
-                <div className="agent-timeline-heading">
-                  <div className="agent-timeline-title-group">
-                    <span className="agent-icon"><i className={`fa-solid ${agent.icon}`} /></span>
-                    <div>
-                      <h4>{agent.name}</h4>
-                      <p className="agent-description">{agent.description}</p>
-                    </div>
-                  </div>
-                  <span className={`badge ${output?.status === "completed_with_warnings" ? "warning" : (completed ? "verified" : "agent-not-run")}`}>
-                    {output?.status || "Not run"}
-                  </span>
-                </div>
-
-                {output ? (
-                  <>
-                    <div className="agent-execution-meta">
-                      <span><i className="fa-regular fa-clock" /> Execution time</span>
-                      <strong>{output.execution_time_ms ?? "N/A"} ms</strong>
-                    </div>
-                    <details className="agent-result-details">
-                      <summary>
-                        <span><i className="fa-solid fa-eye" /> View actual agent output</span>
-                        <i className="fa-solid fa-chevron-down agent-chevron" />
-                      </summary>
-                      <div className="agent-result-panel">
-                        <div className="agent-result-toolbar">
-                          <strong>Agent result</strong>
-                          <div className="agent-format-switch" role="group" aria-label={`${agent.name} output format`}>
-                            <button
-                              type="button"
-                              className={format === "readable" ? "active" : ""}
-                              aria-pressed={format === "readable"}
-                              onClick={() => setFormats((current) => ({ ...current, [agent.name]: "readable" }))}
-                            >Readable report</button>
-                            <button
-                              type="button"
-                              className={format === "json" ? "active" : ""}
-                              aria-pressed={format === "json"}
-                              onClick={() => setFormats((current) => ({ ...current, [agent.name]: "json" }))}
-                            >Raw JSON</button>
+      <div className="table-scroll">
+        <table className="admin-users-table evidence-records-table">
+          <thead><tr><th>#</th><th>Agent</th><th>Purpose</th><th>Status</th><th>Execution Time</th><th>Actual Output</th></tr></thead>
+          <tbody>
+            {AGENTS.map((agent, index) => {
+              const output = outputByName.get(agent.name);
+              const format = formats[agent.name] || "readable";
+              const completed = ["completed", "completed_with_warnings"].includes(output?.status);
+              const result = output?.result;
+              return (
+                <tr key={agent.name}>
+                  <td>{index + 1}</td>
+                  <td><strong><i className={`fa-solid ${agent.icon}`} /> {agent.name}</strong></td>
+                  <td>{agent.description}</td>
+                  <td><span className={`badge ${output?.status === "completed_with_warnings" ? "warning" : (completed ? "verified" : "agent-not-run")}`}>{output?.status || "Not run"}</span></td>
+                  <td>{output ? `${output.execution_time_ms ?? "N/A"} ms` : "N/A"}</td>
+                  <td>
+                    {output ? (
+                      <details className="agent-result-details">
+                        <summary>View actual output</summary>
+                        <div className="agent-result-panel">
+                          <div className="agent-result-toolbar">
+                            <strong>Agent result</strong>
+                            <div className="agent-format-switch" role="group" aria-label={`${agent.name} output format`}>
+                              <button type="button" className={format === "readable" ? "active" : ""} aria-pressed={format === "readable"} onClick={() => setFormats((current) => ({ ...current, [agent.name]: "readable" }))}>Readable report</button>
+                              <button type="button" className={format === "json" ? "active" : ""} aria-pressed={format === "json"} onClick={() => setFormats((current) => ({ ...current, [agent.name]: "json" }))}>Raw JSON</button>
+                            </div>
                           </div>
+                          {format === "json" ? <pre className="agent-result-content agent-json-content">{JSON.stringify(result, null, 2)}</pre> : <pre className="agent-result-content agent-readable-content">{formatReadable(result)}</pre>}
                         </div>
-                        {format === "json" ? (
-                          <pre className="agent-result-content agent-json-content">{JSON.stringify(result, null, 2)}</pre>
-                        ) : (
-                          <pre className="agent-result-content agent-readable-content">{formatReadable(result)}</pre>
-                        )}
-                      </div>
-                    </details>
-                  </>
-                ) : (
-                  <div className="agent-no-output">
-                    <i className="fa-regular fa-circle-pause" />
-                    <span>This agent has no recorded output for the selected investigation.</span>
-                  </div>
-                )}
-              </div>
-            </article>
-          );
-        })}
+                      </details>
+                    ) : <span className="text-muted">No recorded output</span>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import logging
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,6 +18,8 @@ from app.models.investigation_result import InvestigationResult
 from app.agents.nodes import parse_evidence_text
 from app.agents.workflow import build_investigation_workflow, AGENT_NODES
 from app.models.agent_setting import AgentSetting
+from app.models.evidence_permission import EvidencePermission
+from app.core.evidence_access import SHAREABLE_ROLES, require_evidence_view
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +29,29 @@ UPLOAD_DIR = BASE_DIR / "uploads"
 ALLOWED_EXTENSIONS = {".csv", ".json", ".txt", ".log"}
 
 
-def _can_review_all(user: User) -> bool:
-    return user.role in {"analyst", "admin"}
+def _accessible_uploads_query(db: Session, user: User):
+    query = db.query(UploadedFile)
+    if user.role not in SHAREABLE_ROLES:
+        return query.filter(UploadedFile.uploaded_by == user.id)
+    shared_ids = db.query(EvidencePermission.evidence_id).filter(
+        EvidencePermission.granted_role == user.role,
+        EvidencePermission.revoked_at.is_(None),
+    )
+    return query.filter(
+        (UploadedFile.uploaded_by == user.id) | UploadedFile.id.in_(shared_ids)
+    )
+
+
+def _serialize_uploaded_file(uploaded: UploadedFile):
+    return {
+        "id": uploaded.id,
+        "original_filename": uploaded.original_filename,
+        "file_type": uploaded.file_type,
+        "file_size": uploaded.file_size,
+        "uploaded_at": uploaded.uploaded_at,
+        "uploaded_by": uploaded.uploaded_by,
+        "investigation_id": uploaded.investigation_id,
+    }
 
 
 def _run_analysis(events: list[dict], db: Session) -> dict:
@@ -94,8 +118,8 @@ async def upload_file(
         investigation = db.query(Investigation).filter(Investigation.id == investigation_id).first()
         if investigation is None:
             raise HTTPException(status_code=404, detail="Investigation not found")
-        if not _can_review_all(current_user) and investigation.created_by != current_user.id:
-            raise HTTPException(status_code=403, detail="Access denied")
+        if investigation.created_by != current_user.id:
+            raise HTTPException(status_code=403, detail="Only the investigation owner can add evidence to it")
     else:
         # Users do not need to enter a title or description; the system labels it from the filename.
         investigation = Investigation(
@@ -171,10 +195,7 @@ def get_upload_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(UploadedFile)
-    if not _can_review_all(current_user):
-        query = query.filter(UploadedFile.uploaded_by == current_user.id)
-    files = query.order_by(UploadedFile.id.desc()).all()
+    files = _accessible_uploads_query(db, current_user).order_by(UploadedFile.id.desc()).all()
     history = []
     for uploaded in files:
         investigation = db.query(Investigation).filter(
@@ -193,6 +214,11 @@ def get_upload_history(
         except OSError:
             file_hash = None
         uploader = db.query(User).filter(User.id == uploaded.uploaded_by).first()
+        is_owner = uploaded.uploaded_by == current_user.id
+        active_permissions = db.query(EvidencePermission).filter(
+            EvidencePermission.evidence_id == uploaded.id,
+            EvidencePermission.revoked_at.is_(None),
+        ).all() if is_owner else []
         history.append({
             "file": {
                 "id": uploaded.id,
@@ -202,6 +228,9 @@ def get_upload_history(
                 "uploaded_at": uploaded.uploaded_at,
                 "sha256": file_hash,
             },
+            "is_owner": is_owner,
+            "shared_roles": sorted(permission.granted_role for permission in active_permissions),
+            "shared_access_role": None if is_owner else current_user.role,
             "uploaded_by": None if uploader is None else {
                 "id": uploader.id,
                 "full_name": uploader.full_name,
@@ -224,12 +253,11 @@ def get_uploaded_file_content(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Return the original UTF-8 evidence text to its owner, analysts or admins."""
+    """Return original evidence text only to its owner or a role with explicit viewing permission."""
     uploaded = db.query(UploadedFile).filter(UploadedFile.id == file_id).first()
     if uploaded is None:
         raise HTTPException(status_code=404, detail="Uploaded file not found")
-    if not _can_review_all(current_user) and uploaded.uploaded_by != current_user.id:
-        raise HTTPException(status_code=403, detail="Access denied")
+    require_evidence_view(db, current_user, uploaded)
 
     file_path = Path(uploaded.file_path)
     if not file_path.is_file():
@@ -252,7 +280,79 @@ def get_uploaded_files(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(UploadedFile)
-    if not _can_review_all(current_user):
-        query = query.filter(UploadedFile.uploaded_by == current_user.id)
-    return query.order_by(UploadedFile.id.desc()).all()
+    files = _accessible_uploads_query(db, current_user).order_by(UploadedFile.id.desc()).all()
+    return [_serialize_uploaded_file(item) for item in files]
+
+
+@router.get("/{file_id}/permissions")
+def get_evidence_permissions(
+    file_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    uploaded = db.query(UploadedFile).filter(UploadedFile.id == file_id).first()
+    if uploaded is None:
+        raise HTTPException(status_code=404, detail="Uploaded file not found")
+    if uploaded.uploaded_by != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the evidence owner can manage sharing")
+    permissions = db.query(EvidencePermission).filter(
+        EvidencePermission.evidence_id == file_id,
+        EvidencePermission.revoked_at.is_(None),
+    ).all()
+    return {"file_id": file_id, "roles": sorted(item.granted_role for item in permissions)}
+
+
+@router.put("/{file_id}/permissions")
+def update_evidence_permissions(
+    file_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    uploaded = db.query(UploadedFile).filter(UploadedFile.id == file_id).first()
+    if uploaded is None:
+        raise HTTPException(status_code=404, detail="Uploaded file not found")
+    if uploaded.uploaded_by != current_user.id:
+        raise HTTPException(status_code=403, detail="Only the evidence owner can manage sharing")
+
+    roles = payload.get("roles")
+    if not isinstance(roles, list) or any(not isinstance(role, str) for role in roles):
+        raise HTTPException(status_code=422, detail="roles must be a list containing admin and/or analyst")
+    requested = set(roles)
+    if not requested.issubset(SHAREABLE_ROLES):
+        raise HTTPException(status_code=422, detail="Only admin and analyst roles can be granted evidence access")
+
+    existing = db.query(EvidencePermission).filter(
+        EvidencePermission.evidence_id == file_id
+    ).all()
+    by_role = {item.granted_role: item for item in existing}
+    for role in SHAREABLE_ROLES:
+        permission = by_role.get(role)
+        if role in requested:
+            if permission is None:
+                db.add(EvidencePermission(
+                    evidence_id=file_id,
+                    owner_id=current_user.id,
+                    granted_role=role,
+                ))
+            else:
+                permission.owner_id = current_user.id
+                permission.revoked_at = None
+        elif permission is not None and permission.revoked_at is None:
+            permission.revoked_at = datetime.now(timezone.utc)
+
+    db.commit()
+    return {"file_id": file_id, "roles": sorted(requested), "message": "Evidence viewing permissions updated"}
+
+
+@router.get("/shared-with-me")
+def get_evidence_shared_with_me(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if current_user.role not in SHAREABLE_ROLES:
+        return []
+    files = _accessible_uploads_query(db, current_user).filter(
+        UploadedFile.uploaded_by != current_user.id
+    ).order_by(UploadedFile.id.desc()).all()
+    return [_serialize_uploaded_file(item) for item in files]

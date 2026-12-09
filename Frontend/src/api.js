@@ -48,3 +48,12 @@ export function updateAdminAgent(agentKey, enabled) {
     body: JSON.stringify({ enabled }),
   });
 }
+export function getEvidencePermissions(fileId) {
+  return apiRequest(`/api/uploads/${fileId}/permissions`);
+}
+export function updateEvidencePermissions(fileId, roles) {
+  return apiRequest(`/api/uploads/${fileId}/permissions`, {
+    method: "PUT",
+    body: JSON.stringify({ roles }),
+  });
+}

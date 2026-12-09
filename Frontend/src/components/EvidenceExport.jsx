@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 function downloadFile(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
@@ -26,7 +26,8 @@ export default function EvidenceExport({ history = [] }) {
   const [exportType, setExportType] = useState("JSON");
   const [selectedIds, setSelectedIds] = useState([]);
 
-  const rows = useMemo(() => history.map((item) => {
+  // Shared evidence is view-only. Export is restricted to evidence uploaded by the current user.
+  const rows = useMemo(() => history.filter((item) => item.is_owner !== false).map((item) => {
     const file = item.file || {};
     const investigation = item.investigation || {};
     const report = item.analysis?.final_report || {};
@@ -138,7 +139,7 @@ export default function EvidenceExport({ history = [] }) {
     <section className="tab-content active">
       <div className="section-card">
         <h2><i className="fa-solid fa-file-export" /> Export Investigation Data</h2>
-        <p>Select individual uploads, export selected files, or export everything together.</p>
+        <p>Select your own uploads to export. Evidence shared with you is view-only and cannot be exported.</p>
 
         <div className="report-stat-grid">
           <div><strong>{rows.length}</strong><span>Uploaded files</span></div>

@@ -16,6 +16,7 @@ from app.dependencies.auth import get_current_user
 from app.agents.nodes import parse_evidence_text
 from app.agents.workflow import build_investigation_workflow, AGENT_NODES
 from app.models.agent_setting import AgentSetting
+from app.core.evidence_access import can_view_investigation, require_investigation_view, require_investigation_owner
 
 
 logger = logging.getLogger(__name__)
@@ -23,14 +24,12 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/investigations", tags=["Investigations"])
 
 
-def _get_accessible_investigation(investigation_id: int, db: Session, current_user: User):
+def _get_investigation(investigation_id: int, db: Session):
     investigation = db.query(Investigation).filter(
         Investigation.id == investigation_id
     ).first()
     if investigation is None:
         raise HTTPException(status_code=404, detail="Investigation not found")
-    if current_user.role not in {"admin", "analyst"} and investigation.created_by != current_user.id:
-        raise HTTPException(status_code=403, detail="Access denied")
     return investigation
 
 
@@ -56,10 +55,8 @@ def get_investigations(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    query = db.query(Investigation)
-    if current_user.role not in {"admin", "analyst"}:
-        query = query.filter(Investigation.created_by == current_user.id)
-    return query.order_by(Investigation.id.desc()).all()
+    records = db.query(Investigation).order_by(Investigation.id.desc()).all()
+    return [item for item in records if can_view_investigation(db, current_user, item)]
 
 
 @router.get("/{investigation_id}", response_model=InvestigationOut)
@@ -68,7 +65,9 @@ def get_investigation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return _get_accessible_investigation(investigation_id, db, current_user)
+    investigation = _get_investigation(investigation_id, db)
+    require_investigation_view(db, current_user, investigation)
+    return investigation
 
 
 @router.put("/{investigation_id}", response_model=InvestigationOut)
@@ -78,7 +77,8 @@ def update_investigation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    investigation = _get_accessible_investigation(investigation_id, db, current_user)
+    investigation = _get_investigation(investigation_id, db)
+    require_investigation_owner(current_user, investigation)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(investigation, field, value)
     db.commit()
@@ -92,7 +92,8 @@ def delete_investigation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    investigation = _get_accessible_investigation(investigation_id, db, current_user)
+    investigation = _get_investigation(investigation_id, db)
+    require_investigation_owner(current_user, investigation)
     db.delete(investigation)
     db.commit()
     return {"message": "Investigation deleted successfully"}
@@ -104,7 +105,8 @@ def analyze_investigation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    investigation = _get_accessible_investigation(investigation_id, db, current_user)
+    investigation = _get_investigation(investigation_id, db)
+    require_investigation_owner(current_user, investigation)
     uploaded_files = db.query(UploadedFile).filter(
         UploadedFile.investigation_id == investigation_id
     ).order_by(UploadedFile.id.asc()).all()
@@ -207,7 +209,8 @@ def get_investigation_result(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    _get_accessible_investigation(investigation_id, db, current_user)
+    investigation = _get_investigation(investigation_id, db)
+    require_investigation_view(db, current_user, investigation)
     saved = db.query(InvestigationResult).filter(
         InvestigationResult.investigation_id == investigation_id
     ).first()

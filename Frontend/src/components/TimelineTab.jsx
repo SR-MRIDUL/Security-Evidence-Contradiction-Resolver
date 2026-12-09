@@ -33,14 +33,16 @@ export default function TimelineTab({ evidenceList = [], analysisResult = null }
       </div>
 
       <div className="section-card">
-        <h2><i className="fa-solid fa-folder-open"></i> Investigation Records</h2>
+        <h2><i className="fa-solid fa-folder-open"></i> Investigation History</h2>
         {evidenceList.length === 0 ? <p>No investigation records found.</p> : (
-          evidenceList.map((item) => (
-            <div className="timeline-card" key={item.id}>
-              <h4>{item.title}</h4>
-              <p>{item.time} | Status: {item.status}</p>
-            </div>
-          ))
+          <div className="table-scroll">
+            <table className="admin-users-table evidence-records-table">
+              <thead><tr><th>Evidence / Investigation</th><th>Upload Date</th><th>Status</th></tr></thead>
+              <tbody>{evidenceList.map((item) => (
+                <tr key={item.id}><td>{item.title}</td><td>{item.time}</td><td>{item.status}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
         )}
       </div>
     </section>
